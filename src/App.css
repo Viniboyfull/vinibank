@@ -282,7 +282,6 @@
 
 .bank-operations p {
   margin-top: 15px;
-  color: #244c91;
   font-size: 14px;
 }
 
@@ -897,4 +896,16 @@ button:focus-visible {
 input:focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 2px;
+}
+
+/*Error Messages*/
+
+.success {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.error {
+  color: #dc2626;
+  font-weight: 600;
 }

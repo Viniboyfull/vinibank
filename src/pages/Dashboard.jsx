@@ -1,12 +1,19 @@
 
-import { useState, useEffect } from "react";
+import { useState, lazy, Suspense } from "react";
 
 import VirtualCard from "../components/VirtualCard";
-import FinancialAnalytics from "../components/FinancialAnalytics";
+import useLocalStorage from "../hooks/useLocalStorage";
+import TransactionHistory from "../components/TransactionHistory";
+import formatCurrency from "../utils/formatCurrency";
 
 import { Eye, EyeOff } from "lucide-react";
 
-// Transactions State
+// Lazy loading for Financial Analytics
+const FinancialAnalytics = lazy(() =>
+  import("../components/FinancialAnalytics")
+);
+
+// Initial Transactions
   
 const initialTransactions = [
   {
@@ -29,89 +36,39 @@ const initialTransactions = [
   }
 ];
 
+
 function Dashboard() {
 
   // Account State
-  const [balance, setBalance] = useState(() => {
-  const savedBalance = localStorage.getItem("vinibank_balance");
+  const [balance, setBalance] = useLocalStorage(
+    "vinibank_balance",
+    25000,
+    isValidBalance
+  );
 
-  if (savedBalance === null) {
-    return 25000;
-  }
-
-  const parsedBalance = Number(savedBalance);
-
-  return Number.isFinite(parsedBalance) && parsedBalance >= 0
-    ? parsedBalance
-    : 25000;
-});
+  const [transactions, setTransactions] = useLocalStorage(
+    "vinibank_transactions",
+    initialTransactions,
+    isValidTransactions
+  );
 
   // Input State
   const [amount, setAmount] = useState("");
 
   // Feedback State
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("");
 
-
-const [transactions, setTransactions] = useState(() => {
-  const savedTransactions = localStorage.getItem(
-    "vinibank_transactions"
-  );
-
-  if (savedTransactions === null) {
-    return initialTransactions;
-  }
-
-  try {
-    const parsedTransactions = JSON.parse(savedTransactions);
-
-    const isValidTransactions = Array.isArray(parsedTransactions) &&
-      parsedTransactions.every(transaction =>
-        transaction &&
-        typeof transaction.id === "number" &&
-        typeof transaction.name === "string" &&
-        typeof transaction.amount === "number" &&
-        Number.isFinite(transaction.amount) &&
-        typeof transaction.date === "string"
-      );
-
-    return isValidTransactions ? parsedTransactions : initialTransactions;
-
-  } catch {
-    return initialTransactions;
-  }
-});
-
-useEffect(() => {
-  localStorage.setItem(
-    "vinibank_balance",
-    balance
-  );
-}, [balance]);
-
-useEffect(() => {
-  localStorage.setItem(
-    "vinibank_transactions",
-    JSON.stringify(transactions)
-  );
-}, [transactions]);
-
-  // Currency Formatter
-  const formatCurrency = (value) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD"
-    }).format(value);
-  };
-
+  // Visibility State
   const [showBalance, setShowBalance] = useState(true);
 
 
-  //Transaction Function
+  // Transaction Handler
   function handleTransaction(type, value) {
 
   if (!Number.isFinite(value) || value <= 0) {
     setMessage("Enter a valid transaction amount.");
+    setMessageType("error");
     return;
   }
 
@@ -127,6 +84,7 @@ useEffect(() => {
 
     if (value > balance) {
       setMessage("Insufficient funds!");
+      setMessageType("error");
       return;
     }
 
@@ -150,65 +108,9 @@ useEffect(() => {
       ? "Deposit completed successfully!"
       : "Withdrawal completed successfully!"
   );
+
+  setMessageType("success");
 }
-
-
-  // Deposit Function
-  function handleDeposit() {
-
-    const value = Number(amount);
-
-    if (!Number.isFinite(value) || value <= 0) {
-      setMessage("Enter a valid deposit amount.");
-      return;
-    }
-
-    setBalance(currentBalance => currentBalance + value);
-
-    setTransactions(currentTransactions => [
-  {
-    id: Date.now(),
-    name: "Deposit",
-    amount: value,
-    date: new Date().toLocaleDateString("en-US")
-  },
-  ...currentTransactions
-]);
-
-    setAmount("");
-    setMessage("Deposit completed successfully!");
-  }
-
-  // Withdraw Function
-  function handleWithdraw() {
-
-    const value = Number(amount);
-
-    if (!Number.isFinite(value) || value <= 0) {
-      setMessage("Enter a valid withdrawal amount.");
-      return;
-    }
-
-    if (value > balance) {
-      setMessage("Insufficient funds!");
-      return;
-    }
-
-    setBalance(currentBalance => currentBalance - value);
-
-    setTransactions(currentTransactions => [
-  {
-    id: Date.now(),
-    name: "Withdrawal",
-    amount: -value,
-    date: new Date().toLocaleDateString("en-US")
-  },
-  ...currentTransactions
-]);
-
-    setAmount("");
-    setMessage("Withdrawal completed successfully!");
-  }
 
   return (
     <main className="dashboard">
@@ -225,7 +127,7 @@ useEffect(() => {
     <button
       type="button"
       className="balance-toggle"
-      onClick={() => setShowBalance(!showBalance)}
+      onClick={() => setShowBalance(current => !current)}
       aria-label={showBalance ? "Hide balance" : "Show balance"}
     >
       {showBalance ? <Eye size={22} /> : <EyeOff size={22} />}
@@ -286,50 +188,46 @@ useEffect(() => {
 
         </div>
 
-        <p role="status" aria-live="polite" aria-atomic="true">
+        <p
+          className={messageType}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
           {message}
         </p>
 
       </section>
 
-      <FinancialAnalytics transactions={transactions} />
+      <Suspense fallback={<p>Loading financial analytics...</p>}>
+        <FinancialAnalytics transactions={transactions} />
+      </Suspense>
 
-      <section
-        className="transactions"
-        aria-labelledby="transactions-title"
-      >
-        <h2 id="transactions-title">Recent Transactions</h2>
-
-        <ul className="transactions-list">
-
-          {transactions.map((transaction) => (
-
-            <li className="transaction" key={transaction.id}>
-
-              <div>
-                <strong>{transaction.name}</strong>
-                <p>{transaction.date}</p>
-              </div>
-
-              <span
-                className={
-                  transaction.amount > 0 ? "income" : "expense"
-                }
-                aria-label={`${transaction.amount > 0 ? "Income" : "Expense"}: ${formatCurrency(Math.abs(transaction.amount))}`}
-              >
-                {transaction.amount > 0 ? "+ " : "- "}
-                {formatCurrency(Math.abs(transaction.amount))}
-              </span>
-
-          </li>
-
-      ))}
-
-      </ul>
-      </section>
+      <TransactionHistory
+        transactions={transactions}
+        formatCurrency={formatCurrency}
+      />
 
     </main>
   );
 }
+
+// Balance Validation
+  const isValidBalance = value =>
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0;
+
+  // Transaction Validation
+  const isValidTransactions = transactions =>
+    Array.isArray(transactions) &&
+    transactions.every(transaction =>
+    transaction &&
+    Number.isFinite(transaction.id) &&
+    typeof transaction.name === "string" &&
+    typeof transaction.amount === "number" &&
+    Number.isFinite(transaction.amount) &&
+    typeof transaction.date === "string"
+  );
 
 export default Dashboard;

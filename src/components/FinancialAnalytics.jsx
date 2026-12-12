@@ -1,3 +1,4 @@
+import formatCurrency from "../utils/formatCurrency";
 
 import {
   BarChart,
@@ -11,22 +12,27 @@ import {
 
 function FinancialAnalytics({ transactions }) {
 
-  // Calculate financial totals
-  const income = transactions.reduce(
-    (total, transaction) =>
-      transaction.amount > 0
-        ? total + transaction.amount
-        : total,
-    0
-  );
+  
+// Calculate financial totals
+const { income, expenses } = transactions.reduce(
+  (totals, transaction) => {
 
-  const expenses = transactions.reduce(
-    (total, transaction) =>
-      transaction.amount < 0
-        ? total + Math.abs(transaction.amount)
-        : total,
-    0
-  );
+    if (transaction.amount > 0) {
+      totals.income += transaction.amount;
+
+    } else if (transaction.amount < 0) {
+      totals.expenses += Math.abs(transaction.amount);
+    }
+
+    return totals;
+
+  },
+  {
+    income: 0,
+    expenses: 0
+  }
+);
+
 
   // Chart Data
   const chartData = [
@@ -39,15 +45,6 @@ function FinancialAnalytics({ transactions }) {
       amount: expenses
     }
   ];
-
-
-  // Currency Formatter
-  const formatCurrency = (value) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD"
-    }).format(value);
-  };
 
   // Compact Currency Formatter
   const formatAxisCurrency = (value) => {
